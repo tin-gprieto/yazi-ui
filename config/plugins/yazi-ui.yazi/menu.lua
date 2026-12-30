@@ -95,7 +95,7 @@ local function items_for(st, t)
 			add("Pegar", command("paste"), "pegar")
 		end
 	end
-	add("Mover a…", job("move", { paths = t.paths }))
+	add("Mover a…", job("move", { paths = t.paths }), "mover")
 	add("Copiar a…", job("copy", { paths = t.paths }))
 	sep()
 	add("Renombrar…", command("rename", { hovered = single, cursor = "before_ext" }), "renombrar")

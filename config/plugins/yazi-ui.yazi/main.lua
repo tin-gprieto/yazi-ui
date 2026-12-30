@@ -96,18 +96,23 @@ local menu_job = ya.sync(function(st)
 	return job
 end)
 
-local open_props = ya.sync(function(st, paths)
-	if not paths then
-		local tab = cx.active
-		paths = {}
-		for _, u in pairs(tab.selected) do
-			paths[#paths + 1] = tostring(u.url or u)
-		end
-		local h = tab.current.hovered
-		if #paths == 0 and h then
-			paths[1] = tostring(h.url)
-		end
+--- Lo marcado, o si no hay nada marcado, lo señalado. Contexto sync.
+local function chosen()
+	local tab, paths = cx.active, {}
+	for _, u in pairs(tab.selected) do
+		paths[#paths + 1] = tostring(u.url or u)
 	end
+	local h = tab.current.hovered
+	if #paths == 0 and h then
+		paths[1] = tostring(h.url)
+	end
+	return paths
+end
+
+local chosen_paths = ya.sync(chosen)
+
+local open_props = ya.sync(function(st, paths)
+	paths = paths or chosen()
 	if #paths == 0 or paths[1]:sub(1, 1) ~= "/" then
 		return
 	end
@@ -879,6 +884,12 @@ function M:entry(job)
 		end
 	elseif action == "properties" then
 		properties()
+	elseif action == "move" then
+		local paths = chosen_paths()
+		if #paths > 0 and paths[1]:sub(1, 1) == "/" then
+			archivos.ask_transfer(paths, context().cwd, true)
+			refresh(true)
+		end
 	elseif action == "term" then
 		store("term_open", job.args[2] == "1")
 	elseif action == "done" then

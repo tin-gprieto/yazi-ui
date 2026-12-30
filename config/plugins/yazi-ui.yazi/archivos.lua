@@ -139,26 +139,79 @@ function M.transfer(paths, dest, move)
 	return done
 end
 
---- Pide la carpeta de destino y mueve o copia ahí.
-function M.ask_transfer(paths, cwd, move)
-	local value, event = ya.input {
-		pos = { "top-center", y = 3, w = 70 },
-		title = (move and "Mover " or "Copiar ") .. (#paths == 1 and "«" .. basename(paths[1]) .. "»" or #paths .. " elementos") .. " a la carpeta:",
-		value = cwd:gsub("/$", "") .. "/",
-	}
-	if event ~= 1 or not value:find("%S") then
+-- Lista las carpetas que completan lo escrito ($1); lo relativo parte de $BASE.
+local SUGGEST = [==[
+q=$1
+[ "$q" = "~" ] && { echo "~/"; exit; }
+case $q in */*) D=${q%/*}/ P=${q##*/} ;; *) D= P=$q ;; esac
+case $D in "~/"*) dir=$HOME/${D#??} ;; /*) dir=$D ;; *) dir=$BASE/$D ;; esac
+cd -- "$dir" 2>/dev/null || exit 0
+export D P
+find -L . -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null | awk '
+	BEGIN { d = ENVIRON["D"]; p = tolower(ENVIRON["P"]) }
+	index(tolower($0), p) == 1 && (p ~ /^\./ || !/^\./) { print d $0 "/" }' | sort -f
+]==]
+
+--- Campo de texto con las carpetas sugeridas debajo (fzf). Devuelve lo escrito y la
+--- sugerencia resaltada; nil si se canceló.
+local function ask_folder(title, value, base)
+	local reload = 'reload:sh -c "$SUGGEST" sh {q}'
+	local permit = ui.hide()
+	local child, err = Command("fzf")
+		:arg({
+			"--disabled", "--print-query", "--layout=reverse", "--margin=10%,15%", "--border", "--info=hidden",
+			"--prompt=› ", "--query=" .. value,
+			"--header=" .. title .. "\nTab completa · Enter confirma · Esc cancela",
+			"--bind=start:" .. reload,
+			"--bind=change:" .. reload,
+			"--bind=tab:replace-query",
+		})
+		:env("SHELL", "/bin/sh") -- fzf corre los reload con $SHELL
+		:env("SUGGEST", SUGGEST)
+		:env("BASE", base)
+		:stdin(Command.INHERIT)
+		:stdout(Command.PIPED)
+		:stderr(Command.INHERIT)
+		:spawn()
+	local out
+	if child then
+		out, err = child:wait_with_output()
+	end
+	permit:drop()
+	ya.sleep(0.15) -- yazi retoma la pantalla después; antes de eso no se puede dibujar
+	if not out then
+		return notify("No se pudo abrir el buscador: " .. tostring(err) .. ". Volvé a correr install.sh.", "error")
+	elseif out.status.code ~= 0 and out.status.code ~= 1 then -- 1: ninguna sugerencia
 		return
 	end
+	local query, choice = out.stdout:match("^([^\n]*)\n?([^\n]*)")
+	return query, choice
+end
+
+--- Ruta absoluta de lo escrito, solo si es una carpeta.
+local function folder(value, base)
 	if value == "~" or value:find("~/", 1, true) == 1 then
 		value = home() .. value:sub(2)
 	elseif value:sub(1, 1) ~= "/" then
-		value = cwd:gsub("/$", "") .. "/" .. value
+		value = base:gsub("/$", "") .. "/" .. value
 	end
 	local cha = fs.cha(Url(value), true)
-	if not cha or not cha.is_dir then
-		return notify("No existe la carpeta " .. value, "warn")
+	return cha and cha.is_dir and value or nil
+end
+
+--- Pide la carpeta de destino y mueve o copia ahí.
+function M.ask_transfer(paths, cwd, move)
+	local title = (move and "Mover " or "Copiar ") .. (#paths == 1 and "«" .. basename(paths[1]):gsub("%c", "") .. "»" or #paths .. " elementos") .. " a la carpeta:"
+	local query, choice = ask_folder(title, cwd:gsub("/$", "") .. "/", cwd)
+	if not query or not query:find("%S") then
+		return
 	end
-	M.transfer(paths, value, move)
+	-- Un nombre a medio escribir toma la sugerencia resaltada.
+	local dest = folder(query, cwd) or (choice ~= "" and folder(choice, cwd))
+	if not dest then
+		return notify("No existe la carpeta " .. query, "warn")
+	end
+	M.transfer(paths, dest, move)
 end
 
 local PACKERS = {

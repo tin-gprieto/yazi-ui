@@ -29,6 +29,7 @@ M.ACTIONS = {
 	{ "copiar", "yank", "Copiar", "<C-c>" },
 	{ "cortar", "yank --cut", "Cortar", "<C-x>" },
 	{ "pegar", "paste", "Pegar", "<C-v>" },
+	{ "mover", "plugin yazi-ui move", "Mover a…", "<C-m>" },
 	{ "renombrar", "rename --cursor=before_ext", "Renombrar", "r", quita = "r" },
 	{ "papelera", "remove", "Mover a la papelera", "<Delete>" },
 	{ "propiedades", "plugin yazi-ui properties", "Propiedades", "<A-Enter>" },

@@ -29,7 +29,7 @@ Run it as your own user, **without `sudo`** (the script refuses): everything goe
 If `yazi-ui` is not found afterwards, log out and back in so `~/.local/bin` joins your `PATH`.
 It downloads the latest [yazi](https://github.com/sxyazi/yazi),
 [kitty](https://github.com/kovidgoyal/kitty) (the window yazi-ui runs in) and
-[fzf](https://github.com/junegunn/fzf) (the action search) from their GitHub releases, and
+[fzf](https://github.com/junegunn/fzf) (the action search and the folder field) from their GitHub releases, and
 checks each against the SHA-256 GitHub publishes.
 
 | What | Where |
@@ -64,6 +64,7 @@ yazi-ui --here .          # inside the current terminal, without image previews 
 | `F4` | Show or hide the terminal |
 | Right click, `Alt+M`, `Shift+F10` | Context menu of a file or folder |
 | `Ctrl+C` `Ctrl+X` `Ctrl+V` | Copy, cut, paste |
+| `Ctrl+M` | Move to a folder (**Mover a…**) |
 | `r` `Delete` `Alt+Enter` | Rename, move to trash, properties |
 | `i` `C` | Include in the commit, commit |
 | `Alt+L` `Alt+P` | git pull, git push |
@@ -80,6 +81,11 @@ registered for its type), cut, copy, paste, move to, copy to, rename, compress (
 to everything marked. **Agregar a favoritos** keeps a shortcut to
 what you clicked (see below). Moving, copying and compressing never overwrite. Close it with `Esc` or
 by clicking outside.
+
+**Mover a…** and **Copiar a…** ask for the folder in a field that lists matching folders
+underneath, starting at the current one. `↑` `↓` highlight one, `Tab` puts it in the field (and
+lists what is inside), `Enter` confirms and `Esc` cancels. A half-typed name takes the
+highlighted folder.
 
 The option under the mouse is highlighted only if `~/.config/yazi-ui/yazi.toml` has this
 (new installs do; `install.sh` does not change an existing file):
