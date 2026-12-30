@@ -8,6 +8,7 @@ local conf = require(".conf")
 local vista = require(".vista")
 local menu = require(".menu")
 local archivos = require(".archivos")
+local favoritos = require(".favoritos")
 
 local GIT_INTERVAL = 2 -- segundos entre refrescos al moverse por la lista
 local KEYS = "123456789abcdefghijklmnopqrstuvwxyz"
@@ -131,6 +132,26 @@ local function properties(paths)
 	if p then
 		set_props(p.token, archivos.properties(p.paths))
 	end
+end
+
+-- Favoritos -----------------------------------------------------------------
+
+local favorite_at = ya.sync(function(_, i)
+	local item = favoritos.list()[i]
+	return item and item.path
+end)
+
+local function open_favorite(i)
+	local path = favorite_at(i)
+	if not path then
+		return
+	end
+	local cha = fs.cha(Url(path), true)
+	if not cha then
+		return ya.notify { title = "yazi-ui", content = "Ya no existe: " .. path, timeout = 5, level = "warn" }
+	end
+	-- Una carpeta se abre; un archivo queda señalado en la suya.
+	ya.emit(cha.is_dir and "cd" or "reveal", { Url(path) })
 end
 
 -- Git y Docker --------------------------------------------------------------
@@ -843,6 +864,8 @@ function M:entry(job)
 		toggle_terminal()
 	elseif action == "here-terminal" then
 		terminal_here()
+	elseif action == "favorite" then
+		open_favorite(tonumber(job.args[2]))
 	elseif action == "menu" then
 		menu_open()
 	elseif action == "menu-key" then

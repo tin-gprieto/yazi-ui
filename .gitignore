@@ -1,5 +1,6 @@
 # Lo que escribe yazi-ui al ejecutarse desde el repositorio
 /config/theme.toml
+/config/favoritos
 
 # Distribuciones y descargas
 *.tar.gz

@@ -1,5 +1,7 @@
 --- Componentes visuales: pestañas, pantalla dividida y panel de entorno.
 
+local favoritos = require(".favoritos")
+
 local M = {}
 
 local PANEL_MIN, PANEL_MAX = 36, 48
@@ -290,7 +292,7 @@ local function sections(st)
 end
 
 --- La fila de pestañas, que se reparten todo el ancho en partes iguales.
-local function tab_bar(st, list, current, width)
+local function tab_bar(list, current, width)
 	local spans, zones = {}, {}
 	for i, s in ipairs(list) do
 		local from, to = (i - 1) * width // #list, i * width // #list
@@ -303,12 +305,40 @@ local function tab_bar(st, list, current, width)
 		local free = math.max(0, w - ui.width(label))
 		local span = ui.Span(string.rep(" ", free // 2) .. label .. string.rep(" ", free - free // 2))
 		spans[i] = span:style(s == current and ui.Style():patch(M.style("title")):reverse() or M.style("strip"))
-		zones[i] = { from, to, function()
-			st.panel_tab, st.scroll = s.key, 0
-			ui.render()
-		end }
+		zones[i] = { from, to, s.click }
 	end
 	return ui.Line(spans), zones
+end
+
+--- Las filas de la lista de favoritos: el nombre lo abre y la × lo quita.
+local function favorite_rows(width)
+	local out = {}
+	for i, item in ipairs(favoritos.list()) do
+		local name = (item.path:match("([^/]+)$") or item.path):gsub("%c", "") .. (item.is_dir and "/" or "")
+		local room = math.max(1, width - 4)
+		name = ui.truncate(name, { max = room })
+		-- La carpeta que lo contiene distingue dos con el mismo nombre.
+		local left = room - ui.width(name) - 2
+		local where = left >= 6 and ui.truncate(ya.readable_path(item.path:match("^(.*)/") or ""), { max = left, rtl = true }) or ""
+		local gap = math.max(0, room - ui.width(name) - ui.width(where))
+		out[i] = {
+			ui.Line {
+				ui.Span((item.is_dir and "\u{f07b}" or "\u{f15b}") .. " "):style(M.style("key")),
+				name,
+				string.rep(" ", gap),
+				ui.Span(where):style(M.style("muted")),
+				ui.Span(" ×"):style(M.style("bad")),
+			},
+			{
+				{ 0, width - 2, function() ya.emit("plugin", { "yazi-ui", "favorite " .. i }) end },
+				{ width - 2, width, function() favoritos.remove({ item.path }) end },
+			},
+		}
+	end
+	if #out == 0 then
+		out[1] = { ui.Line("Agregalos con click derecho"):style(M.style("muted")), {} }
+	end
+	return out
 end
 
 --- El contenido de una pestaña. Cada fila es { línea, zonas }.
@@ -407,36 +437,75 @@ function Panel:reflow() return { self } end
 
 function Panel:redraw()
 	local area, st = self._area, self._st
-	Panel._rows = {}
-	local list = sections(st)
-	if #list == 0 then
-		return {}
+	Panel._rows, Panel._favs = {}, nil
+	local out, y = {}, 0
+
+	local function line(row, x, w)
+		return row:area(ui.Rect { x = area.x + x, y = area.y + y, w = w, h = math.min(1, math.max(0, area.h - y)) })
+	end
+	--- Filas desde y, a partir de la número skip; las zonas se corren con el margen.
+	local function list(rows_, skip, height, width)
+		for i = 1, math.min(height, #rows_ - skip) do
+			local row, moved = rows_[i + skip], {}
+			for j, z in ipairs(row[2]) do
+				moved[j] = { z[1] + 2, z[2] + 2, z[3] }
+			end
+			out[#out + 1] = line(row[1], 2, width)
+			Panel._rows[y + 1] = moved
+			y = y + 1
+		end
+	end
+	local function bar(entries, current)
+		local head, zones = tab_bar(entries, current, area.w)
+		out[#out + 1] = line(head, 0, area.w)
+		Panel._rows[y + 1] = zones
+		y = y + 2
+	end
+
+	local width = math.max(0, area.w - 3)
+	local favs = { key = "favs", icon = "★", name = "Favoritos" }
+	favs.click = function()
+		st.favs_open, st.fav_scroll = not st.favs_open, 0
+		ui.render()
+	end
+	bar({ favs }, st.favs_open and favs)
+	if st.favs_open then
+		y = y - 1
+		local all = favorite_rows(width)
+		-- Como mucho medio panel, para que las pestañas de abajo sigan a la vista.
+		local height = math.min(#all, math.max(1, area.h // 2))
+		Panel._fav_max = #all - height
+		st.fav_scroll = math.min(st.fav_scroll or 0, Panel._fav_max)
+		Panel._favs = { y + 1, y + height }
+		list(all, st.fav_scroll, height, width)
+		y = y + 1
+	end
+
+	local tabs = sections(st)
+	Panel._max = 0
+	if #tabs == 0 then
+		return out
 	end
 	-- Si la carpeta no tiene la pestaña elegida se muestra la primera, sin olvidar la elección.
-	local current = list[1]
-	for _, s in ipairs(list) do
+	local current = tabs[1]
+	for _, s in ipairs(tabs) do
+		s.click = function()
+			st.panel_tab, st.scroll = s.key, 0
+			ui.render()
+		end
 		if s.key == st.panel_tab then
 			current = s
 		end
 	end
+	bar(tabs, current)
 
-	local head, zones = tab_bar(st, list, current, area.w)
-	Panel._rows[1] = zones
-	-- Debajo, el contenido con margen y una línea de separación.
-	local body = ui.Rect { x = area.x + 2, y = area.y + 2, w = math.max(0, area.w - 3), h = math.max(0, area.h - 2) }
-	local all = rows(st, current, body.w)
+	local height = math.max(0, area.h - y)
+	local all = rows(st, current, width)
 	-- Con la rueda se recorre lo que no entra; las pestañas quedan fijas.
-	Panel._max = math.max(0, #all - body.h)
+	Panel._max = math.max(0, #all - height)
 	st.scroll = math.min(st.scroll or 0, Panel._max)
-	local lines = {}
-	for i = 1, math.min(body.h, #all - st.scroll) do
-		local row, moved = all[i + st.scroll], {}
-		for j, z in ipairs(row[2]) do
-			moved[j] = { z[1] + 2, z[2] + 2, z[3] }
-		end
-		lines[i], Panel._rows[i + 2] = row[1], moved
-	end
-	return { head:area(ui.Rect { x = area.x, y = area.y, w = area.w, h = math.min(1, area.h) }), ui.Text(lines):area(body) }
+	list(all, st.scroll, height, width)
+	return out
 end
 
 function Panel:click(event, up)
@@ -451,7 +520,12 @@ function Panel:click(event, up)
 	end
 end
 function Panel:scroll(event, step)
-	self._st.scroll = math.max(0, math.min(Panel._max or 0, (self._st.scroll or 0) + step * 3))
+	local y, favs = event.y - self._area.y + 1, Panel._favs
+	local key, max = "scroll", Panel._max
+	if favs and y >= favs[1] and y <= favs[2] then
+		key, max = "fav_scroll", Panel._fav_max
+	end
+	self._st[key] = math.max(0, math.min(max or 0, (self._st[key] or 0) + step * 3))
 	ui.render()
 end
 function Panel:touch() end

@@ -77,7 +77,8 @@ The panel needs 110 columns or more.
 Right-click a file or folder. **Abrir** (and **Abrir con**, for files, with the applications
 registered for its type), cut, copy, paste, move to, copy to, rename, compress (`.zip`,
 `.tar.gz`, `.tar.xz`, `.7z`), move to trash and properties. On a marked file the menu applies
-to everything marked. Moving, copying and compressing never overwrite. Close it with `Esc` or
+to everything marked. **Agregar a favoritos** keeps a shortcut to
+what you clicked (see below). Moving, copying and compressing never overwrite. Close it with `Esc` or
 by clicking outside.
 
 The option under the mouse is highlighted only if `~/.config/yazi-ui/yazi.toml` has this
@@ -87,6 +88,13 @@ The option under the mouse is highlighted only if `~/.config/yazi-ui/yazi.toml` 
 [mgr]
 mouse_events = [ "click", "scroll", "drag", "move" ]
 ```
+
+## Favorites
+
+**★ Favoritos**, at the top of the side panel, unfolds your shortcuts to files and folders;
+click it again to hide them. Click a name to open the folder or highlight the file, and `×` to
+remove it. They are kept in `~/.config/yazi-ui/favoritos`, one path per line. A favorite that
+is renamed or moved has to be added again.
 
 ## Git panel
 

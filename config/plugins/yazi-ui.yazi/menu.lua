@@ -2,6 +2,7 @@
 --- lo que necesita ejecutar programas se deja en st.job para main.lua.
 
 local vista = require(".vista")
+local favoritos = require(".favoritos")
 
 local M = {}
 
@@ -101,6 +102,17 @@ local function items_for(st, t)
 	add("Comprimir…", job("compress", { paths = t.paths }))
 	add("Mover a la papelera", command("remove"), "papelera")
 	sep()
+	if favoritos.has(t.paths) then
+		add("Quitar de favoritos", function() favoritos.remove(t.paths) end)
+	else
+		add("Agregar a favoritos", function()
+			local list = {}
+			for i, path in ipairs(t.paths) do
+				list[i] = { path = path, is_dir = t.dirs[path] or false }
+			end
+			favoritos.add(list)
+		end)
+	end
 	add("Propiedades", job("properties", { paths = t.paths }), "propiedades")
 	return out
 end
@@ -171,6 +183,12 @@ local function target(file)
 		paths[#paths + 1] = p
 		inside = inside or p == path
 	end
+	-- Para los marcados de otras carpetas no hay más dato que la lista visible.
+	local dirs = {}
+	for _, f in ipairs(cx.active.current.window) do
+		dirs[tostring(f.url)] = f.cha.is_dir
+	end
+	dirs[path] = file.cha.is_dir
 	if not inside then
 		paths = { path }
 		-- Las acciones de yazi prefieren la selección: hay que soltarla.
@@ -179,6 +197,7 @@ local function target(file)
 	return {
 		path = path,
 		paths = paths,
+		dirs = dirs,
 		name = file.name,
 		is_dir = file.cha.is_dir,
 		visual = VISUAL[(file.name:match("%.([^.]+)$") or ""):lower()] or false,
