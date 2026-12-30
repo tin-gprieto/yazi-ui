@@ -50,6 +50,9 @@ local function panes(st)
 		return
 	end
 	local active, index = id_of(cx.active), {}
+	if s.waiting and active == s[1] then
+		return -- la pestaña del segundo panel todavía no se creó
+	end
 	for i = 1, #cx.tabs do
 		index[id_of(cx.tabs[i])] = i
 	end
@@ -84,6 +87,18 @@ function M.toggle_split(st)
 		ya.emit("tab_create", { current = true })
 	else
 		st.split = { id_of(cx.active), focus = 1 }
+	end
+	ui.render()
+end
+
+--- Muestra la carpeta en el panel sin foco, dividiendo la pantalla si hace falta.
+function M.open_in_split(st, path)
+	if st.split then
+		M.other_pane(st)
+		ya.emit("cd", { Url(path) })
+	else
+		st.split = { id_of(cx.active), focus = 2, waiting = true }
+		ya.emit("tab_create", { Url(path) })
 	end
 	ui.render()
 end
@@ -188,8 +203,13 @@ function Pane:redraw()
 	return ok and out or {}
 end
 function Pane:click(event, up)
-	if not up then
-		ya.emit("tab_switch", { self._index - 1 })
+	if up then
+		return
+	end
+	ya.emit("tab_switch", { self._index - 1 })
+	local file = event.is_right and self._tab.current.window[event.y - self._area.y + 1]
+	if file then
+		Entity:new(file):click(event, up)
 	end
 end
 function Pane:scroll() end
@@ -566,13 +586,16 @@ local function install_layout(st)
 		else
 			build(self)
 			st.diff_shown = diff_wanted(st, self._tab)
-			if st.diff_shown then
+			-- El menú contextual también necesita que no haya una imagen debajo.
+			if st.diff_shown or (st.menu and st.menu.visual) then
 				for i, child in ipairs(self._children) do
 					if child._id == "preview" then
 						-- Sin ancho, yazi no dibuja la vista previa (ni imágenes) encima del diff.
 						local a = self._chunks[3]
 						self._children[i] = Preview:new(ui.Rect { x = a.x, y = a.y, w = 0, h = a.h }, self._tab)
-						table.insert(self._children, i + 1, Diff:new(a, st))
+						if st.diff_shown then
+							table.insert(self._children, i + 1, Diff:new(a, st))
+						end
 						break
 					end
 				end

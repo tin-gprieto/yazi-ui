@@ -26,6 +26,13 @@ M.ACTIONS = {
 	{ "subir commits", "plugin yazi-ui push", "git push", "<A-p>" },
 	{ "buscar acción", "plugin yazi-ui palette", "Buscar archivo, tarea o comando", "<Space>", quita = "<Space>" },
 	{ "marcar", "toggle", "Marcar o desmarcar", "<C-Space>" },
+	{ "copiar", "yank", "Copiar", "<C-c>" },
+	{ "cortar", "yank --cut", "Cortar", "<C-x>" },
+	{ "pegar", "paste", "Pegar", "<C-v>" },
+	{ "renombrar", "rename --cursor=before_ext", "Renombrar", "r", quita = "r" },
+	{ "papelera", "remove", "Mover a la papelera", "<Delete>" },
+	{ "propiedades", "plugin yazi-ui properties", "Propiedades", "<A-Enter>" },
+	{ "menú", "plugin yazi-ui menu", "Menú del archivo señalado", "<A-m>, <S-F10>" },
 	{ "terminal aquí", "plugin yazi-ui here-terminal", "Terminal en esta carpeta", "t, T", quita = "t t, t r" },
 	{ "actualizar yazi", "plugin yazi-ui update", "Actualizar yazi", "<F5>" },
 	{ "configuración", "plugin yazi-ui config", "Configuración", "<F2>" },
@@ -108,6 +115,7 @@ function M.parse()
 		known[a[1]], keys[a[1]] = true, chords(a[4])
 	end
 	known["ultimo"], known["configuracion"], known["nueva pestana"] = "último", "configuración", "nueva pestaña"
+	known["menu"] = "menú"
 
 	local theme, n = "one-dark", 0
 	local f = io.open(M.path(), "r")

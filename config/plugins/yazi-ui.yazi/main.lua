@@ -6,6 +6,8 @@ local M = {}
 local entorno = require(".entorno")
 local conf = require(".conf")
 local vista = require(".vista")
+local menu = require(".menu")
+local archivos = require(".archivos")
 
 local GIT_INTERVAL = 2 -- segundos entre refrescos al moverse por la lista
 local KEYS = "123456789abcdefghijklmnopqrstuvwxyz"
@@ -76,6 +78,60 @@ local all_tasks = ya.sync(function(st) return vista.tasks(st) end)
 local split = ya.sync(function(st) vista.toggle_split(st) end)
 
 local other = ya.sync(function(st) vista.other_pane(st) end)
+
+-- Menú contextual -----------------------------------------------------------
+
+local menu_open = ya.sync(function(st) menu.open(st) end)
+
+local menu_key = ya.sync(function(st, k) menu.key(st, k) end)
+
+local menu_target = ya.sync(function(st) return st.menu and st.menu.target and st.menu.target.path end)
+
+local menu_apps = ya.sync(function(st, path, apps) menu.set_apps(st, path, apps) end)
+
+local menu_job = ya.sync(function(st)
+	local job = st.job
+	st.job = nil
+	return job
+end)
+
+local open_props = ya.sync(function(st, paths)
+	if not paths then
+		local tab = cx.active
+		paths = {}
+		for _, u in pairs(tab.selected) do
+			paths[#paths + 1] = tostring(u.url or u)
+		end
+		local h = tab.current.hovered
+		if #paths == 0 and h then
+			paths[1] = tostring(h.url)
+		end
+	end
+	if #paths == 0 or paths[1]:sub(1, 1) ~= "/" then
+		return
+	end
+	st.props_token = (st.props_token or 0) + 1
+	local title = #paths == 1 and paths[1]:match("([^/]+)$") or #paths .. " elementos"
+	menu.props(st, st.props_token, "Propiedades de " .. (title or "/"))
+	return { paths = paths, token = st.props_token }
+end)
+
+local set_props = ya.sync(function(st, token, rows) menu.set_props(st, token, rows) end)
+
+local yanked = ya.sync(function()
+	local list = {}
+	for _, f in pairs(cx.yanked) do
+		list[#list + 1] = tostring(f.url or f)
+	end
+	return { paths = list, cut = cx.yanked.is_cut }
+end)
+
+local function properties(paths)
+	local p = open_props(paths)
+	if p then
+		set_props(p.token, archivos.properties(p.paths))
+	end
+end
 
 -- Git y Docker --------------------------------------------------------------
 
@@ -335,8 +391,8 @@ local function toggle_terminal()
 end
 
 --- Despliega la terminal ubicada en la carpeta que se está viendo.
-local function terminal_here()
-	local dir = context().cwd:match("^/.*")
+local function terminal_here(folder)
+	local dir = folder or context().cwd:match("^/.*")
 	if not integrated() then
 		return in_terminal({ os.getenv("SHELL") or "sh" }, dir or "/", nil, false)
 	end
@@ -693,6 +749,30 @@ local function palette()
 	end
 end
 
+--- Lo que el menú dejó pedido y necesita ejecutar programas.
+local function run_menu_job()
+	local job = menu_job()
+	if not job then
+		return
+	elseif job.kind == "terminal" then
+		return terminal_here(job.dir)
+	elseif job.kind == "launch" then
+		return archivos.launch(job.app, job.path)
+	elseif job.kind == "properties" then
+		return properties(job.paths)
+	elseif job.kind == "move" or job.kind == "copy" then
+		archivos.ask_transfer(job.paths, context().cwd, job.kind == "move")
+	elseif job.kind == "compress" then
+		archivos.compress(job.paths)
+	elseif job.kind == "paste" then
+		local y = yanked()
+		if archivos.transfer(y.paths, job.dir, y.cut) > 0 and y.cut then
+			ya.emit("unyank", {})
+		end
+	end
+	refresh(true)
+end
+
 -- Actualización de yazi -----------------------------------------------------
 
 local function check_update()
@@ -763,6 +843,19 @@ function M:entry(job)
 		toggle_terminal()
 	elseif action == "here-terminal" then
 		terminal_here()
+	elseif action == "menu" then
+		menu_open()
+	elseif action == "menu-key" then
+		menu_key(job.args[2])
+	elseif action == "menu-job" then
+		run_menu_job()
+	elseif action == "menu-apps" then
+		local path = menu_target()
+		if path then
+			menu_apps(path, archivos.apps(path))
+		end
+	elseif action == "properties" then
+		properties()
 	elseif action == "term" then
 		store("term_open", job.args[2] == "1")
 	elseif action == "done" then
@@ -815,19 +908,25 @@ function M:seek(job) require("code"):seek(job) end
 function M:setup()
 	local st = self
 	vista.install(st)
+	menu.install(st)
 	configure()
 
 	local function refresh_later() ya.emit("plugin", { "yazi-ui", "refresh" }) end
 	ps.sub("cd", function()
 		st.project, st.git = nil, nil
+		menu.check(st)
 		refresh_later()
 	end)
 	ya.emit("plugin", { "yazi-ui", "check-update" })
-	ps.sub("tab", refresh_later)
+	ps.sub("tab", function()
+		menu.check(st)
+		refresh_later()
+	end)
 	ps.sub("hover", function()
 		local now = os.time()
 		-- Al señalar otro archivo con cambios, el panel pasa a mostrar su diff.
 		st.dsel = nil
+		menu.check(st)
 		local h = cx.active.current.hovered
 		local changed = h and st.git and st.git.marks[tostring(h.url)]
 		if st.diff_shown and not changed then

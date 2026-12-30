@@ -16,7 +16,7 @@ sudo dnf install curl jq coreutils unzip tar xz git file        # Fedora
 sudo apt install curl jq coreutils unzip tar xz-utils git file  # Ubuntu
 ```
 
-Optional: `ffmpeg`, `7z`, `pdftoppm` and `magick` for video, archive, PDF and image previews;
+Optional: `zip` to compress; `ffmpeg`, `7z`, `pdftoppm` and `magick` for video, archive, PDF and image previews;
 `python3`, `node`, `docker` and `make` to run your projects' tasks; the JetBrains Mono font.
 
 ## Install
@@ -62,12 +62,31 @@ yazi-ui --here .          # inside the current terminal, without image previews 
 | `E` `e` `R` | Pick a task, run the highlighted file, repeat the last task |
 | `t` or `T` | Open the terminal in the current folder |
 | `F4` | Show or hide the terminal |
+| Right click, `Alt+M`, `Shift+F10` | Context menu of a file or folder |
+| `Ctrl+C` `Ctrl+X` `Ctrl+V` | Copy, cut, paste |
+| `r` `Delete` `Alt+Enter` | Rename, move to trash, properties |
 | `i` `C` | Include in the commit, commit |
 | `Alt+L` `Alt+P` | git pull, git push |
 | `F2` `F3` `F5` | Configuration menu, themes, update yazi |
 
 Tabs, the buttons on the tab bar, the footer hints and the tasks in the panel can be clicked.
 The panel needs 110 columns or more.
+
+## Context menu
+
+Right-click a file or folder. **Abrir** (and **Abrir con**, for files, with the applications
+registered for its type), cut, copy, paste, move to, copy to, rename, compress (`.zip`,
+`.tar.gz`, `.tar.xz`, `.7z`), move to trash and properties. On a marked file the menu applies
+to everything marked. Moving, copying and compressing never overwrite. Close it with `Esc` or
+by clicking outside.
+
+The option under the mouse is highlighted only if `~/.config/yazi-ui/yazi.toml` has this
+(new installs do; `install.sh` does not change an existing file):
+
+```toml
+[mgr]
+mouse_events = [ "click", "scroll", "drag", "move" ]
+```
 
 ## Git panel
 
