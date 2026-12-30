@@ -22,6 +22,9 @@ local ICONS = {
 	Make = "\u{e673}",
 	Entorno = "\u{f013}",
 	Terminal = "\u{f489}",
+	Config = "\u{f013}",
+	Update = "\u{f021}",
+	Download = "\u{f019}",
 }
 
 local function result_style(r) return M.style(r == "listo" and "ok" or r == "corriendo" and "key" or "bad") end
@@ -30,15 +33,12 @@ local function result_style(r) return M.style(r == "listo" and "ok" or r == "cor
 
 local function emit(action) ya.emit("plugin", { "yazi-ui", action }) end
 
---- Botones a la derecha de las pestañas, con etiquetas cortas si falta lugar.
-local function buttons(st, width)
-	local wide = width >= 100
-	local update = st.update and (wide and "Actualizar a " .. st.update or "Actualizar ●")
-		or (wide and "Actualizar yazi" or "Actualizar")
+--- Botones a la derecha de las pestañas: solo iconos.
+local function buttons(st)
 	return {
-		{ st.split and (wide and "Una sola vista" or "Unir") or (wide and "Dividir pantalla" or "Dividir"), "split" },
-		{ wide and "Configuración" or "Config", "config" },
-		{ update, "update", st.update and M.style("key") },
+		{ ICONS.Config, "config" },
+		-- Con una versión nueva se dice cuál es.
+		{ st.update and ICONS.Download .. " " .. st.update or ICONS.Update, "update", st.update and M.style("key") },
 	}
 end
 
@@ -120,7 +120,7 @@ local function install_tabs(st)
 	function Tabs:redraw()
 		local strip, sty = M.style("strip"), self:style()
 		local pair, zones, spans, x = panes(st), {}, {}, self._area.x
-		local list, right, used = buttons(st, self._area.w), {}, 0
+		local list, right, used = buttons(st), {}, 0
 		for _, b in ipairs(list) do
 			used = used + ui.Line(" " .. b[1] .. " "):width()
 		end
@@ -581,8 +581,21 @@ local HINTS = {
 	{ "buscar acción", "buscar acción", "palette" },
 	{ "entorno", "entorno", "tasks" },
 	{ "dividir pantalla", "dividir", "split" },
-	{ "otro panel", "otro panel", "other" },
+	{ "nueva pestaña", "pestaña", "newtab" },
+	{ "otro panel", "spot", "other" },
 }
+
+--- El texto de una ayuda y si va en la barra. Depende de si la pantalla está dividida.
+local function hint(st, h, key)
+	if h[3] == "split" then
+		-- Es el único botón para dividir: se muestra aunque no tenga atajo.
+		return st.split and "unir" or h[2], true
+	elseif h[3] == "other" then
+		-- Sin dividir no hay otro panel: la tecla abre Spot de yazi.
+		return st.split and "otro panel" or h[2], key ~= nil
+	end
+	return h[2], key ~= nil
+end
 
 local function install_footer(st)
 	local click = {}
@@ -601,9 +614,10 @@ local function install_footer(st)
 		end
 		for _, h in ipairs(HINTS) do
 			local on = ((st.keys or {})[h[1]] or {})[1]
-			if on then
-				local key = table.concat(on, " "):gsub("^<Space>$", "espacio"):gsub("[<>]", "")
-				local parts = ui.Line { ui.Span(key):style(M.style("key")), " " .. h[2] .. "   " }
+			local label, shown = hint(st, h, on)
+			if shown then
+				local key = on and table.concat(on, " "):gsub("^<Space>$", "espacio"):gsub("[<>]", ""):gsub("C%-", "Ctrl+")
+				local parts = ui.Line { ui.Span(key and key .. " " or ""):style(M.style("key")), label .. "   " }
 				local w = parts:width()
 				click[#click + 1] = { from = x, to = x + w, action = h[3] }
 				x = x + w
@@ -615,8 +629,11 @@ local function install_footer(st)
 		end
 
 		-- En terminales angostas la ayuda tiene prioridad sobre permisos y posición.
-		local right = self._area.w >= 100 and self:children_redraw(self.RIGHT) or ui.Line {}
+		local right = self:children_redraw(self.RIGHT)
 		local right_width = right:width()
+		if x - self._area.x + right_width > self._area.w then
+			right, right_width = ui.Line {}, 0
+		end
 		return {
 			ui.Fill(self._area):style(M.style("strip")),
 			ui.Line(spans):style(M.style("strip")):area(self._area),
@@ -631,6 +648,9 @@ local function install_footer(st)
 		end
 		for _, z in ipairs(click) do
 			if event.x >= z.from and event.x < z.to then
+				if z.action == "newtab" then
+					return ya.emit("tab_create", { current = true })
+				end
 				return emit(z.action)
 			end
 		end
