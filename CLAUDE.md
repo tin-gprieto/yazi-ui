@@ -37,7 +37,7 @@ throwaway home and control it with `kitten @ --to unix:$XDG_RUNTIME_DIR/yazi-ui-
 - `bin/yazi-ui-shell` starts the user's shell in the pane with a prompt hook from `share/shell/`
   (zsh through `ZDOTDIR`, bash through `--rcfile`, both sourcing the user's own files). The hook
   sends `cd` or a panel refresh to yazi. User files are never edited.
-- The side panel in `vista.lua` is a list of rows, each with clickable column ranges; folding and
+- The side panel in `vista.lua` is a tab bar over a list of rows, each with clickable column ranges; the tab and
   scrolling live in the plugin state. Git diffs use `--no-ext-diff --no-textconv`: keep it so,
   since they run just by entering a folder.
 - `bin/yazi-ui-term` shows, hides (kitty `stack` layout) and feeds the bottom pane;

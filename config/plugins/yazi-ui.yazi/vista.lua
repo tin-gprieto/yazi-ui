@@ -267,25 +267,57 @@ end
 
 local BOX = { x = "[x]", ["~"] = "[~]", [" "] = "[ ]" }
 
---- Cada fila es { línea, zonas }. Una zona es { desde, hasta, función } en columnas del panel.
-local function rows(st, width)
+--- Las pestañas del panel: git y una por cada entorno detectado.
+local function sections(st)
+	local out = {}
+	if st.git then
+		out[1] = { key = "git", icon = ICONS.Git, name = "Git" }
+	end
+	local first = 0 -- el número de cada tarea cuenta las de todas las pestañas
+	for _, e in ipairs(st.project and st.project.envs or {}) do
+		out[#out + 1] = {
+			key = e.kind .. "/" .. (e.sub or ""),
+			icon = ICONS[e.kind] or ICONS.Entorno,
+			name = e.kind .. (e.sub and " " .. e.sub or ""),
+			env = e,
+			first = first,
+		}
+		first = first + #e.tasks
+	end
+	if #out == 0 and st.project then
+		out[1] = { key = "none", icon = ICONS.Entorno, name = "Entorno" }
+	end
+	return out
+end
+
+--- La fila de pestañas, que se reparten todo el ancho en partes iguales.
+local function tab_bar(st, list, current, width)
+	local spans, zones = {}, {}
+	for i, s in ipairs(list) do
+		local from, to = (i - 1) * width // #list, i * width // #list
+		local w = to - from
+		local label = s.icon .. " " .. s.name
+		if ui.width(label) > w - 2 then
+			-- Con poco lugar se va primero el icono, después se recorta el nombre.
+			label = w >= 5 and ui.truncate(s.name, { max = w - 2 }) or s.icon
+		end
+		local free = math.max(0, w - ui.width(label))
+		local span = ui.Span(string.rep(" ", free // 2) .. label .. string.rep(" ", free - free // 2))
+		spans[i] = span:style(s == current and ui.Style():patch(M.style("title")):reverse() or M.style("strip"))
+		zones[i] = { from, to, function()
+			st.panel_tab, st.scroll = s.key, 0
+			ui.render()
+		end }
+	end
+	return ui.Line(spans), zones
+end
+
+--- El contenido de una pestaña. Cada fila es { línea, zonas }.
+--- Una zona es { desde, hasta, función } en columnas del contenido.
+local function rows(st, section, width)
 	local out, g = {}, st.git
-	st.closed = st.closed or {}
 	local function add(line, ...) out[#out + 1] = { line, { ... } } end
 	local function all(fn) return { 0, width, fn } end
-
-	--- Encabezado que pliega y despliega su sección. Devuelve si está abierta.
-	local function section(key, title, ...)
-		local open = not st.closed[key]
-		add(
-			ui.Line { ui.Span(open and "\u{f078} " or "\u{f054} "):style(M.style("muted")), title, ... },
-			all(function()
-				st.closed[key] = open
-				ui.render()
-			end)
-		)
-		return open
-	end
 
 	--- Varios botones en una misma fila: { texto, estilo, acción }.
 	local function bar(list)
@@ -304,9 +336,9 @@ local function rows(st, width)
 		return function() ya.emit("plugin", { "yazi-ui", action }) end
 	end
 
-	if g then
-		local branch = "  " .. g.branch .. (g.ahead and " ↑" .. g.ahead or "") .. (g.behind and " ↓" .. g.behind or "")
-		if section("git", ui.Span(ICONS.Git .. " Git"):style(M.style("title")), branch) then
+	if section.key == "git" then
+		local branch = g.branch .. (g.ahead and " ↑" .. g.ahead or "") .. (g.behind and " ↓" .. g.behind or "")
+		add(ui.Line(branch):style(M.style("title")))
 			if #g.files == 0 then
 				add(ui.Line("  sin cambios"):style(M.style("muted")))
 			else
@@ -342,45 +374,30 @@ local function rows(st, width)
 			if (g.unpushed or 0) > 0 then
 				actions[#actions + 1] = { "↑ Push " .. g.unpushed, "ok", plugin("push") }
 			end
-			bar(actions)
-		end
-		add(ui.Line(""))
-	end
-
-	local envs, n = st.project and st.project.envs or {}, 0
-	if #envs == 0 and st.project then
-		add(ui.Line(ICONS.Entorno .. " Entorno"):style(M.style("title")))
-		add(ui.Line("  no detecté ninguno acá"):style(M.style("muted")))
-	end
-	for _, e in ipairs(envs) do
-		local open = section(
-			e.kind .. "/" .. (e.sub or ""),
-			ui.Span((ICONS[e.kind] or ICONS.Entorno) .. " " .. e.kind):style(M.style("title")),
-			e.sub and "  " .. e.sub .. "/" or "",
-			ui.Span("  " .. e.detail):style(M.style("muted"))
-		)
-		if open and e.compose then
+		bar(actions)
+	elseif not section.env then
+		add(ui.Line("no detecté ninguno acá"):style(M.style("muted")))
+	else
+		local e = section.env
+		add(ui.Line {
+			e.sub and e.sub .. "/  " or "",
+			ui.Span(e.detail):style(M.style("muted")),
+		})
+		if e.compose then
 			for _, r in ipairs(services_lines((st.services or {})[e.compose])) do
 				add(r[1])
 			end
 		end
-		-- El número de cada tarea cuenta también las de secciones plegadas.
-		for _, t in ipairs(e.tasks) do
-			n = n + 1
-			if open then
-				local r, task = st.results and st.results[t.dir .. "\n" .. t.label], n
-				add(
-					ui.Line {
-						ui.Span("▶ "):style(M.style("key")),
-						ui.truncate(t.label, { max = width - 2 - (r and ui.width(r) + 2 or 0) }),
-						ui.Span(r and "  " .. r or ""):style(result_style(r)),
-					},
-					all(plugin("run " .. task))
-				)
-			end
-		end
-		if open then
-			add(ui.Line(""))
+		for i, t in ipairs(e.tasks) do
+			local r = st.results and st.results[t.dir .. "\n" .. t.label]
+			add(
+				ui.Line {
+					ui.Span("▶ "):style(M.style("key")),
+					ui.truncate(t.label, { max = width - 2 - (r and ui.width(r) + 2 or 0) }),
+					ui.Span(r and "  " .. r or ""):style(result_style(r)),
+				},
+				all(plugin("run " .. (section.first + i)))
+			)
 		end
 	end
 	return out
@@ -394,16 +411,36 @@ function Panel:reflow() return { self } end
 
 function Panel:redraw()
 	local area, st = self._area, self._st
-	local all = rows(st, area.w)
-	-- Con la rueda se recorre lo que no entra.
-	Panel._max = math.max(0, #all - area.h)
+	Panel._rows = {}
+	local list = sections(st)
+	if #list == 0 then
+		return {}
+	end
+	-- Si la carpeta no tiene la pestaña elegida se muestra la primera, sin olvidar la elección.
+	local current = list[1]
+	for _, s in ipairs(list) do
+		if s.key == st.panel_tab then
+			current = s
+		end
+	end
+
+	local head, zones = tab_bar(st, list, current, area.w)
+	Panel._rows[1] = zones
+	-- Debajo, el contenido con margen y una línea de separación.
+	local body = ui.Rect { x = area.x + 2, y = area.y + 2, w = math.max(0, area.w - 3), h = math.max(0, area.h - 2) }
+	local all = rows(st, current, body.w)
+	-- Con la rueda se recorre lo que no entra; las pestañas quedan fijas.
+	Panel._max = math.max(0, #all - body.h)
 	st.scroll = math.min(st.scroll or 0, Panel._max)
 	local lines = {}
-	Panel._rows = {}
-	for i = 1, math.min(area.h, #all - st.scroll) do
-		lines[i], Panel._rows[i] = all[i + st.scroll][1], all[i + st.scroll][2]
+	for i = 1, math.min(body.h, #all - st.scroll) do
+		local row, moved = all[i + st.scroll], {}
+		for j, z in ipairs(row[2]) do
+			moved[j] = { z[1] + 2, z[2] + 2, z[3] }
+		end
+		lines[i], Panel._rows[i + 2] = row[1], moved
 	end
-	return { ui.Text(lines):area(area) }
+	return { head:area(ui.Rect { x = area.x, y = area.y, w = area.w, h = math.min(1, area.h) }), ui.Text(lines):area(body) }
 end
 
 function Panel:click(event, up)
@@ -561,7 +598,7 @@ local function install_layout(st)
 		self._panel, self._pair = nil, panes(st)
 		if full.w >= MIN_WIDTH then
 			local c = columns(full, ui.Constraint.Fill(1), ui.Constraint.Length(math.max(PANEL_MIN, math.min(PANEL_MAX, full.w * 30 // 100))))
-			self._area, self._panel = c[1], c[2]:pad(ui.Pad(1, 1, 0, 2))
+			self._area, self._panel = c[1], c[2]:pad(ui.Pad(1, 0, 0, 0))
 		end
 		layout(self)
 		self._files, self._area = self._area, full

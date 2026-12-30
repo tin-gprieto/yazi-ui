@@ -90,12 +90,14 @@ mouse_events = [ "click", "scroll", "drag", "move" ]
 
 ## Git panel
 
-In a git repository the side panel shows the branch, **Incluir todo** (add all), the changed
+The side panel has one tab for git and one for each environment found (Python, Node, Docker,
+make); the tabs share its full width. Click a tab to see it.
+
+In a git repository the **Git** tab shows the branch, **Incluir todo** (add all), the changed
 files (green: new, yellow: modified, red: deleted), and below them **Commit**, **Pull** and
 **Push** (only when there are commits to push). Click a box to add or remove a file from the
 commit, or a name to see its diff. The diff takes the place of the file preview, also when you
-just highlight a changed file in the list (not in split view). Click any section title, git or
-environment, to fold it; use the mouse wheel to scroll. The panel needs 110 columns or more.
+just highlight a changed file in the list (not in split view). Use the mouse wheel to scroll. The panel needs 110 columns or more.
 
 ## Terminal
 
