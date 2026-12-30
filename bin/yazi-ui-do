@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Corre una tarea en la terminal integrada y le avisa a yazi cómo terminó.
+# El archivo trae, separados por NUL: número, carpeta, venv y el comando.
+job=${1:?falta el archivo de la tarea}
+mapfile -d '' -t fields <"$job" || exit 1
+rm -f "$job"
+number=${fields[0]} dir=${fields[1]} venv=${fields[2]}
+argv=("${fields[@]:3}")
+
+report() {
+	"${XDG_DATA_HOME:-$HOME/.local/share}/yazi-ui/yazi/current/ya" \
+		emit-to "$YAZI_UI_ID" plugin yazi-ui "done $number $1" >/dev/null 2>&1
+}
+
+cd "$dir" || { report 1; exit 1; }
+[[ -z $venv ]] || export VIRTUAL_ENV=$venv PATH=$venv/bin:$PATH
+printf '\033[1m$ %s\033[0m\n' "${argv[*]}"
+# Ctrl+C corta la tarea, pero no este script, que todavía tiene que avisar.
+trap ':' INT
+"${argv[@]}"
+code=$?
+if ((code)); then printf '\033[31mfalló (código %s)\033[0m\n' "$code"; else printf '\033[32mlisto\033[0m\n'; fi
+report "$code"

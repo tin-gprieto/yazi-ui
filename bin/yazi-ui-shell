@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# El shell de la terminal integrada: el tuyo, con tu configuración y un aviso a yazi
+# después de cada comando (para seguir los cd y refrescar git). No toca tus archivos.
+HOOKS=${XDG_DATA_HOME:-$HOME/.local/share}/yazi-ui/shell
+shell=${SHELL:-bash}
+case ${shell##*/} in
+	zsh) YAZI_UI_ZDOTDIR=${ZDOTDIR:-$HOME} ZDOTDIR=$HOOKS/zsh exec "$shell" ;;
+	bash) exec "$shell" --rcfile "$HOOKS/bashrc" ;;
+	*) exec "$shell" ;;
+esac

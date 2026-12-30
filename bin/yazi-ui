@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Abre yazi-ui (yazi + extensión) en su propia ventana.
+#
+#   yazi-ui [carpeta o archivo]
+#   yazi-ui --here [ruta]   usa la terminal actual en vez de abrir una ventana
+set -euo pipefail
+
+SHARE=${XDG_DATA_HOME:-$HOME/.local/share}/yazi-ui
+export YAZI_CONFIG_HOME=${XDG_CONFIG_HOME:-$HOME/.config}/yazi-ui
+export PATH=$SHARE/yazi/current:$SHARE/fzf/current:$SHARE/bin:$PATH
+
+here=
+if [[ ${1:-} == --here ]]; then
+	here=1
+	shift
+fi
+# Desde el menú de aplicaciones se arranca en la carpeta personal.
+target=${1:-$PWD}
+[[ $target == / && $# -eq 0 ]] && target=$HOME
+
+if [[ -n $here ]]; then
+	exec yazi "$target"
+fi
+# La terminal integrada se maneja por un socket de kitty. Va en XDG_RUNTIME_DIR, que solo
+# puede leer tu usuario; sin esa carpeta, las tareas usan la pantalla completa.
+export YAZI_UI_ID=$$
+remote=()
+if [[ -n ${XDG_RUNTIME_DIR:-} ]]; then
+	remote=(-o allow_remote_control=socket-only --listen-on "unix:$XDG_RUNTIME_DIR/yazi-ui-{kitty_pid}")
+fi
+exec "$SHARE/kitty/current/bin/kitty" --config "$SHARE/kitty.conf" "${remote[@]}" --class yazi-ui --title yazi-ui \
+	"$SHARE/yazi/current/yazi" --client-id "$YAZI_UI_ID" "$target"

@@ -1,0 +1,20 @@
+# Lo que escribe yazi-ui al ejecutarse desde el repositorio
+/config/theme.toml
+
+# Distribuciones y descargas
+*.tar.gz
+*.tar.xz
+*.txz
+*.zip
+
+# Python (herramientas/)
+__pycache__/
+*.pyc
+
+# Editores y sistema
+*.swp
+*~
+.DS_Store
+.idea/
+.vscode/
+.claude/settings.local.json

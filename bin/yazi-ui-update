@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+# Instala y actualiza los programas que yazi-ui descarga de GitHub.
+#
+#   yazi-ui-update              actualiza yazi, previa confirmación
+#   yazi-ui-update --yes        igual, sin preguntar
+#   yazi-ui-update --check      imprime la versión nueva de yazi, si la hay
+#   yazi-ui-update --rollback   vuelve a la versión anterior de yazi
+#   yazi-ui-update --install X  instala la última versión de yazi, kitty o fzf
+set -euo pipefail
+
+SHARE=${XDG_DATA_HOME:-$HOME/.local/share}/yazi-ui
+API=${YAZI_UI_API:-https://api.github.com}
+TMP=
+trap '[[ -z $TMP ]] || rm -rf "$TMP"' EXIT
+
+die() { echo "yazi-ui-update: $*" >&2; exit 1; }
+
+spec() { # programa -> repositorio y nombre del archivo publicado
+	local arch
+	arch=$(uname -m)
+	case $arch in x86_64 | aarch64) ;; *) die "arquitectura no soportada: $arch" ;; esac
+	local alt=amd64 kit=x86_64
+	[[ $arch == aarch64 ]] && alt=arm64 kit=arm64
+	case $1 in
+		# musl: estático, no depende de la glibc de la distribución.
+		yazi) echo "sxyazi/yazi ^yazi-$arch-unknown-linux-musl\\.zip\$" ;;
+		kitty) echo "kovidgoyal/kitty ^kitty-[0-9.]+-$kit\\.txz\$" ;;
+		fzf) echo "junegunn/fzf ^fzf-[0-9.]+-linux_$alt\\.tar\\.gz\$" ;;
+		*) die "programa desconocido: $1" ;;
+	esac
+}
+
+latest() { # repositorio -> JSON de la última versión
+	curl -fsSL --max-time 20 -H 'Accept: application/vnd.github+json' "$API/repos/$1/releases/latest" ||
+		die "no pude consultar GitHub (sin conexión o límite de consultas)"
+}
+
+installed() { # programa -> versión instalada, o nada
+	local link=$SHARE/$1/current
+	[[ -L $link ]] && basename "$(readlink "$link")" || true
+}
+
+point() { # programa, nombre (current|previous), versión
+	ln -sfn "$3" "$SHARE/$1/.$2.new"
+	mv -Tf "$SHARE/$1/.$2.new" "$SHARE/$1/$2"
+}
+
+# Descarga, verifica y deja la versión en $SHARE/<programa>/<tag>. No la activa
+# hasta comprobar que el binario arranca.
+install_release() { # programa, JSON
+	local name=$1 json=$2 repo pattern tag asset url digest
+	read -r repo pattern <<<"$(spec "$name")"
+	tag=$(jq -r .tag_name <<<"$json")
+	[[ $tag =~ ^v?[0-9][0-9A-Za-z.-]*$ ]] || die "versión inesperada: $tag"
+	asset=$(jq -c --arg p "$pattern" 'first(.assets[] | select(.name | test($p)))' <<<"$json")
+	[[ -n $asset ]] || die "la versión $tag de $name no trae un archivo para este equipo"
+	url=$(jq -r .browser_download_url <<<"$asset")
+	digest=$(jq -r '.digest // ""' <<<"$asset")
+	[[ $digest == sha256:* ]] || die "GitHub no publicó el SHA-256 de $name $tag; no instalo sin verificar"
+
+	mkdir -p "$SHARE/$name"
+	TMP=$(mktemp -d "$SHARE/$name/.tmp.XXXXXX")
+	echo "Descargando $name $tag…"
+	curl -fL --progress-bar -o "$TMP/archive" "$url"
+	echo "${digest#sha256:}  $TMP/archive" | sha256sum -c --status || die "el SHA-256 no coincide; descarga descartada"
+
+	mkdir "$TMP/out"
+	case $name in
+		yazi)
+			unzip -q "$TMP/archive" -d "$TMP/zip"
+			mv "$TMP"/zip/*/yazi "$TMP"/zip/*/ya "$TMP/out/"
+			"$TMP/out/yazi" --version >/dev/null || die "el yazi descargado no arranca en este equipo"
+			;;
+		kitty)
+			tar -xJf "$TMP/archive" -C "$TMP/out"
+			"$TMP/out/bin/kitty" --version >/dev/null || die "el kitty descargado no arranca en este equipo"
+			;;
+		fzf)
+			tar -xzf "$TMP/archive" -C "$TMP/out" fzf
+			"$TMP/out/fzf" --version >/dev/null || die "el fzf descargado no arranca en este equipo"
+			;;
+	esac
+
+	local old
+	old=$(installed "$name")
+	rm -rf "${SHARE:?}/$name/$tag"
+	mv "$TMP/out" "$SHARE/$name/$tag"
+	rm -rf "$TMP"
+	TMP=
+	[[ -z $old || $old == "$tag" ]] || point "$name" previous "$old"
+	point "$name" current "$tag"
+
+	# Solo quedan la versión activa y la anterior.
+	local dir keep
+	keep=$(readlink "$SHARE/$name/previous" 2>/dev/null || true)
+	for dir in "$SHARE/$name"/*/; do
+		dir=$(basename "$dir")
+		[[ $dir == current || $dir == previous || $dir == "$tag" || $dir == "$keep" ]] || rm -rf "${SHARE:?}/$name/$dir"
+	done
+	echo "$name $tag instalado."
+}
+
+newer() { # candidata, instalada
+	[[ $1 != "$2" && $(printf '%s\n%s\n' "${1#v}" "${2#v}" | sort -V | tail -n1) == "${1#v}" ]]
+}
+
+for tool in curl jq sha256sum unzip tar xz; do
+	command -v "$tool" >/dev/null || die "falta el programa '$tool'"
+done
+
+case ${1:-} in
+	--install)
+		[[ -n ${2:-} ]] || die "falta el nombre del programa"
+		read -r repo _ <<<"$(spec "$2")"
+		if ! json=$(latest "$repo"); then
+			# Sin GitHub se puede reinstalar igual, con la versión que ya está.
+			[[ -n $(installed "$2") ]] || exit 1
+			echo "Sigo con $2 $(installed "$2"), ya instalado."
+		elif [[ $(installed "$2") == "$(jq -r .tag_name <<<"$json")" ]]; then
+			echo "$2 $(installed "$2") ya está instalado."
+		else
+			install_release "$2" "$json"
+		fi
+		;;
+	--check)
+		tag=$(latest sxyazi/yazi 2>/dev/null | jq -r .tag_name)
+		if newer "$tag" "$(installed yazi)"; then echo "$tag"; fi
+		;;
+	--rollback)
+		old=$(readlink "$SHARE/yazi/previous" 2>/dev/null) || die "no hay una versión anterior guardada"
+		now=$(installed yazi)
+		point yazi current "$old"
+		point yazi previous "$now"
+		echo "Ahora se usa yazi $old. Cerrá y volvé a abrir yazi-ui."
+		;;
+	"" | --yes)
+		json=$(latest sxyazi/yazi)
+		tag=$(jq -r .tag_name <<<"$json")
+		now=$(installed yazi)
+		echo "yazi instalado:   ${now:-ninguno}"
+		echo "última versión:   $tag"
+		if ! newer "$tag" "$now"; then
+			echo "Ya tenés la última versión."
+			exit 0
+		fi
+		if [[ ${1:-} != --yes ]]; then
+			read -rp "¿Actualizar a $tag? [s/N] " answer
+			[[ $answer == [sSyY]* ]] || exit 0
+		fi
+		install_release yazi "$json"
+		echo "Cerrá y volvé a abrir yazi-ui para usarla."
+		echo "Si algo falla: yazi-ui-update --rollback"
+		;;
+	*) die "opción desconocida: $1" ;;
+esac

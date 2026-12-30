@@ -1,0 +1,1 @@
+require("yazi-ui"):setup()

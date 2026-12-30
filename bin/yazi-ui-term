@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# La terminal integrada: un panel de kitty debajo de yazi.
+#
+#   yazi-ui-term toggle     la despliega o la pliega (lo que corre adentro sigue)
+#   yazi-ui-term here DIR   la despliega ubicada en esa carpeta
+#   yazi-ui-term run TAREA  corre en ella la tarea descripta en el archivo TAREA
+#
+# Sale con 3 si la terminal está ocupada con otro programa.
+set -euo pipefail
+
+SHARE=${XDG_DATA_HOME:-$HOME/.local/share}/yazi-ui
+KITTEN=$SHARE/kitty/current/bin/kitten
+TERM_MATCH=var:yazi_ui=term
+
+k() { "$KITTEN" @ "$@"; }
+tell() { "$SHARE/yazi/current/ya" emit-to "$YAZI_UI_ID" plugin yazi-ui "$1" >/dev/null 2>&1 || true; }
+
+# Imprime "<estado> <ocupada>": estado es none, hidden o shown.
+state() {
+	k ls | jq -r --arg shell "$(basename "${SHELL:-bash}")" '
+		[.[].tabs[] | . as $tab | .windows[] | select(.user_vars.yazi_ui == "term") | {layout: $tab.layout, fg: .foreground_processes}]
+		| if length == 0 then "none 0" else .[0] |
+			(if .layout == "stack" then "hidden" else "shown" end) + " " +
+			(if all(.fg[]; (.cmdline[0] // "" | ltrimstr("-") | split("/") | last) == $shell) then "0" else "1" end)
+		end'
+}
+
+show() {
+	k goto-layout splits
+	k focus-window --match "$TERM_MATCH"
+	tell "term 1"
+}
+
+hide() {
+	k focus-window --match "not $TERM_MATCH"
+	k goto-layout stack
+	tell "term 0"
+}
+
+open() { # carpeta, [archivo de tarea]
+	k goto-layout splits
+	# Al salir del shell se cierra el panel y se avisa a yazi.
+	k launch --location=hsplit --bias=35 --var yazi_ui=term --cwd "$1" --title Terminal \
+		sh -c '[ -z "$2" ] || "$1/bin/yazi-ui-do" "$2"; "$1/bin/yazi-ui-shell"; "$1/bin/yazi-ui-term" closed' \
+		sh "$SHARE" "${2:-}" >/dev/null
+	tell "term 1"
+}
+
+read -r now busy <<<"$(state)"
+case ${1:-} in
+	toggle)
+		case $now in
+			none) open "${2:-$HOME}" ;;
+			hidden) show ;;
+			shown) hide ;;
+		esac
+		;;
+	here)
+		dir=${2:?falta la carpeta}
+		if [[ $now == none ]]; then
+			open "$dir"
+		else
+			show
+			[[ $busy == 0 ]] || exit 3
+			# El espacio inicial evita que quede en el historial de la mayoría de los shells.
+			printf '\005\025 cd -- %q\r' "$dir" | k send-text --match "$TERM_MATCH" --stdin
+		fi
+		;;
+	run)
+		[[ -r ${2:-} ]] || exit 2
+		if [[ $now == none ]]; then
+			open "$HOME" "$2"
+		elif [[ $busy == 1 ]]; then
+			show
+			rm -f "$2"
+			exit 3
+		else
+			show
+			# Ctrl+E y Ctrl+U borran lo que hubiera a medio escribir.
+			printf '\005\025 %q %q\r' "$SHARE/bin/yazi-ui-do" "$2" | k send-text --match "$TERM_MATCH" --stdin
+		fi
+		;;
+	closed) tell "term 0" ;;
+	*) echo "uso: yazi-ui-term toggle [carpeta] | here CARPETA | run TAREA" >&2; exit 2 ;;
+esac

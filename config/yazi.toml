@@ -1,0 +1,4 @@
+[plugin]
+prepend_previewers = [
+	{ url = "**/{Makefile,makefile,GNUmakefile,package.json,Dockerfile,requirements.txt,compose.yaml,compose.yml,docker-compose.yml,docker-compose.yaml}", run = "yazi-ui" },
+]

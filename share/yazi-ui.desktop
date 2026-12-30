@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=yazi-ui
+GenericName=File Manager
+GenericName[es]=Gestor de archivos
+Comment=File manager for development projects, built on yazi
+Comment[es]=Gestor de archivos para proyectos, sobre yazi
+Exec=@BIN@/yazi-ui %f
+TryExec=@BIN@/yazi-ui
+Icon=yazi-ui
+Terminal=false
+Categories=System;FileTools;FileManager;Development;
+Keywords=yazi;files;archivos;
+MimeType=inode/directory;
+StartupWMClass=yazi-ui
