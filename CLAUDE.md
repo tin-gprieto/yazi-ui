@@ -13,7 +13,12 @@ and shell files are in Spanish; `README.md` is in English.
 There is no build step and no test suite. Check shell syntax with
 `bash -n install.sh bin/*`.
 
-Try changes against a throwaway home, never the real one:
+Every time you finish a change or feature, reinstall it for the user by running `./install.sh`
+against the real home, after checking it in a throwaway one. Then say that yazi-ui has to be
+closed and reopened, and whether the change touches a file that the install does not overwrite
+(see Architecture).
+
+While developing, try changes against a throwaway home, never the real one:
 
 ```sh
 env -u XDG_DATA_HOME -u XDG_CONFIG_HOME HOME=$TMPHOME ./install.sh
