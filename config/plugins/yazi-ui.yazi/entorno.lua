@@ -5,8 +5,6 @@ local M = {}
 M.MAKEFILES = { "GNUmakefile", "makefile", "Makefile" }
 M.COMPOSES = { "compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml" }
 local VENVS = { ".venv", "venv", "env" }
-local IGNORED = { node_modules = true, venv = true, env = true, dist = true, build = true, target = true, vendor = true }
-local MAX_SUBDIRS = 40
 
 function M.read(path)
 	local f = io.open(path, "r")
@@ -182,20 +180,6 @@ local function make(dir)
 	end
 end
 
-local function scan(dir, sub, out)
-	local venv = venv_above(dir)
-	for _, find in ipairs { python, node, docker, make } do
-		local e = find(dir)
-		if e then
-			e.sub = sub
-			for _, t in ipairs(e.tasks) do
-				t.dir, t.venv = dir, venv and venv.path
-			end
-			out[#out + 1] = e
-		end
-	end
-end
-
 --- La raíz es la carpeta más cercana, hacia arriba, con algún archivo de proyecto.
 local function find_root(dir)
 	while dir do
@@ -211,24 +195,21 @@ local function find_root(dir)
 	end
 end
 
---- Entornos de la raíz del proyecto y de sus carpetas directas.
+--- Entornos de la raíz del proyecto. Las subcarpetas muestran los suyos al entrar en ellas.
 function M.detect(cwd)
 	local root = find_root(cwd)
 	if not root then
 		return { envs = {} }
 	end
-	local envs = {}
-	scan(root, nil, envs)
-	local subs = {}
-	for _, f in ipairs(fs.read_dir(Url(root), { limit = 500 }) or {}) do
-		local name = tostring(f.name)
-		if f.cha.is_dir and name:sub(1, 1) ~= "." and not IGNORED[name] then
-			subs[#subs + 1] = name
+	local envs, venv = {}, venv_above(root)
+	for _, find in ipairs { python, node, docker, make } do
+		local e = find(root)
+		if e then
+			for _, t in ipairs(e.tasks) do
+				t.dir, t.venv = root, venv and venv.path
+			end
+			envs[#envs + 1] = e
 		end
-	end
-	table.sort(subs)
-	for i = 1, math.min(#subs, MAX_SUBDIRS) do
-		scan(root .. "/" .. subs[i], subs[i], envs)
 	end
 	return { root = root, envs = envs }
 end

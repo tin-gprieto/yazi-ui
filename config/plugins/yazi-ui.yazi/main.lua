@@ -469,7 +469,7 @@ local function choose(tasks)
 		if i > #KEYS then
 			break
 		end
-		cands[i] = { on = KEYS:sub(i, i), desc = (t.sub and t.sub .. ": " or "") .. t.label }
+		cands[i] = { on = KEYS:sub(i, i), desc = t.label }
 	end
 	local i = ya.which { cands = cands }
 	if i then
@@ -721,7 +721,7 @@ local function palette()
 		lines[#lines + 1] = #items .. "\t" .. name:gsub("%c", " ") .. "\t" .. kind
 	end
 	for _, t in ipairs(all_tasks()) do
-		add((t.sub and t.sub .. ": " or "") .. t.label, "tarea", { task = t })
+		add(t.label, "tarea", { task = t })
 	end
 	for _, c in ipairs(COMMANDS) do
 		add(c[1], "comando", { action = c[2], argv = c.argv })

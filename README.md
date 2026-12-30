@@ -91,7 +91,8 @@ mouse_events = [ "click", "scroll", "drag", "move" ]
 ## Git panel
 
 The side panel has one tab for git and one for each environment found (Python, Node, Docker,
-make); the tabs share its full width. Click a tab to see it.
+make); the tabs share its full width. Click a tab to see it. Only the project's own folder is
+read: enter a subfolder that has its own project files to see theirs.
 
 In a git repository the **Git** tab shows the branch, **Incluir todo** (add all), the changed
 files (green: new, yellow: modified, red: deleted), and below them **Commit**, **Pull** and

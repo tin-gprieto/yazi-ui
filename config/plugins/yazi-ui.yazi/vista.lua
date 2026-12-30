@@ -236,7 +236,6 @@ function M.tasks(st)
 	local out = {}
 	for _, e in ipairs(st.project and st.project.envs or {}) do
 		for _, t in ipairs(e.tasks) do
-			t.sub = e.sub
 			out[#out + 1] = t
 		end
 	end
@@ -276,9 +275,9 @@ local function sections(st)
 	local first = 0 -- el número de cada tarea cuenta las de todas las pestañas
 	for _, e in ipairs(st.project and st.project.envs or {}) do
 		out[#out + 1] = {
-			key = e.kind .. "/" .. (e.sub or ""),
+			key = e.kind,
 			icon = ICONS[e.kind] or ICONS.Entorno,
-			name = e.kind .. (e.sub and " " .. e.sub or ""),
+			name = e.kind,
 			env = e,
 			first = first,
 		}
@@ -379,10 +378,7 @@ local function rows(st, section, width)
 		add(ui.Line("no detecté ninguno acá"):style(M.style("muted")))
 	else
 		local e = section.env
-		add(ui.Line {
-			e.sub and e.sub .. "/  " or "",
-			ui.Span(e.detail):style(M.style("muted")),
-		})
+		add(ui.Line(e.detail):style(M.style("muted")))
 		if e.compose then
 			for _, r in ipairs(services_lines((st.services or {})[e.compose])) do
 				add(r[1])
@@ -576,7 +572,7 @@ local function install_footer(st)
 			parts[#parts + 1] = ICONS.Git .. " " .. g.branch .. (g.ahead and " ↑" .. g.ahead or "") .. (g.behind and " ↓" .. g.behind or "")
 		end
 		for _, e in ipairs(st.project and st.project.envs or {}) do
-			if e.kind == "Python" and not e.sub then
+			if e.kind == "Python" then
 				parts[#parts + 1] = ICONS.Python .. " " .. e.detail
 			end
 		end
